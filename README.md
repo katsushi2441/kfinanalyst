@@ -1,4 +1,4 @@
-# kfinanalyst — Kurage Fin Analyst
+# kfinanalyst — Kurage Finanalyst
 
 **built on FinRobot (Apache 2.0)** — "FinRobot" は AI4Finance Foundation の商標です。
 本製品は同財団の公式製品ではなく、名称にも商標を含めません（上流TRADEMARK_POLICY.md準拠）。
@@ -6,6 +6,13 @@
 会員ごとにウォッチリスト（日本株・米国株・暗号資産・FX）を持ち、AIアナリストが
 日本語のマーケットレポートをオンデマンド生成するマルチテナントSaaS。
 kfreqaihlと同じ方式B（1プロセス・1sqlite台帳）。
+
+## 公開URL
+
+- LP(英語): https://kfina.exbridge.jp/ ／ 日本語: https://kfina.exbridge.jp/kfinanalyst.html
+- アプリ: https://kurage.exbridge.jp/kfinanalyst.php (PHP透過プロキシ → :18351)
+  - アプリ側は `KFINANALYST_BASE_PATH=/kfinanalyst.php` で全リンクを前置する
+  - ドメイン対応: 正式名=kfinanalyst、LPドメインのみ短縮形kfina(意図的な短縮。tajp方式)
 
 ## 構成
 
