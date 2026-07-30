@@ -1,34 +1,187 @@
 <!doctype html>
-<html lang="ja">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Kurage Finanalyst — AIアナリストがあなたのウォッチリストを日本語で分析</title>
-<meta name="description" content="Kurage Finanalystは、会員ごとのウォッチリスト（日本株・米国株・暗号資産・FX）をAIアナリストが自然な日本語のレポートに仕上げるマルチテナントサービスです。built on FinRobot (Apache 2.0)。">
-<meta name="robots" content="index,follow,max-image-preview:large">
+<html lang="ja"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kurage Finanalyst | あなたのウォッチリストに専属AIアナリスト（日本株・米国株・暗号資産・FX / 無料・Xログインだけ）</title>
+<meta name="description" content="銘柄を登録するだけで、AIアナリストが日本語のマーケットレポートを執筆。日本株・米国株・暗号資産・FXに対応。built on FinRobot (Apache 2.0)のオープンソース構成。Xログインだけで無料で使えます。">
+<meta name="robots" content="index, follow">
 <link rel="canonical" href="https://kfina.exbridge.jp/kfinanalyst.html">
 <link rel="alternate" hreflang="en" href="https://kfina.exbridge.jp/">
 <link rel="alternate" hreflang="ja" href="https://kfina.exbridge.jp/kfinanalyst.html">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="Kurage Finanalyst">
-<meta property="og:title" content="Kurage Finanalyst — AIアナリストに銘柄レポートを書かせる">
-<meta property="og:description" content="日本株・米国株・暗号資産・FXのウォッチリストから、日本語のマーケットレポートをオンデマンド生成。">
+<meta property="og:site_name" content="Kurageプロジェクト">
+<meta property="og:title" content="Kurage Finanalyst — あなたのウォッチリストに、専属AIアナリストを。">
+<meta property="og:description" content="銘柄を登録するだけで、AIアナリストが日本語レポートを執筆。日本株・米国株・暗号資産・FX対応。無料・Xログインだけ。">
 <meta property="og:url" content="https://kfina.exbridge.jp/kfinanalyst.html">
 <meta property="og:image" content="https://kfina.exbridge.jp/assets/kfinanalyst-ogp.png">
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:locale" content="ja_JP">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="stylesheet" href="/assets/style.css">
+<meta name="twitter:title" content="Kurage Finanalyst — あなたのウォッチリストに、専属AIアナリストを。">
+<meta name="twitter:description" content="AIアナリストが日本語のマーケットレポートを執筆。無料・Xログインだけ。">
+<meta name="twitter:image" content="https://kfina.exbridge.jp/assets/kfinanalyst-ogp.png">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  "name": "Kurage Finanalyst",
+  "url": "https://kurage.exbridge.jp/kfinanalyst.php",
+  "description": "ウォッチリストの銘柄からAIアナリストが日本語のマーケットレポートを生成するWebアプリ。日本株・米国株・暗号資産・FX対応。",
+  "applicationCategory": "FinanceApplication",
+  "operatingSystem": "Web",
+  "inLanguage": "ja",
+  "image": "https://kfina.exbridge.jp/assets/kfinanalyst-ogp.png",
+  "offers": [{"@type": "Offer", "price": "0", "priceCurrency": "JPY", "description": "全機能無料（Xログインのみ）"}],
+  "publisher": {"@type": "Organization", "name": "Kurageプロジェクト", "url": "https://kurage.exbridge.jp/"}
+}
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@700;900&family=Noto+Sans+JP:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* LP: karchitectと同一トークンの白ベース(Kurage LPデザイン言語) */
+:root{--indigo:#2f6bd8;--cyan:#0b91a7;--ink:#17324d;--muted:#64788a;--border:#dbe6ee;--coin:#b98422}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:#ffffff;
+  font-family:"Noto Sans JP",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;line-height:1.8}
+.disp{font-family:"Zen Maru Gothic","Noto Sans JP",sans-serif}
+.langsw{position:absolute;top:14px;right:16px;font-size:12px}
+.langsw a{color:var(--muted);text-decoration:none;border:1px solid var(--border);border-radius:999px;padding:4px 12px;background:#fff}
+main{max-width:960px;margin:0 auto;padding:0 20px 60px;position:relative}
+.hero{padding:64px 0 44px;text-align:center}
+.mark{width:96px;height:96px;border-radius:50%;border:3px solid var(--cyan);object-fit:cover;
+  box-shadow:0 10px 26px rgba(11,145,167,.22)}
+h1{margin:18px 0 6px;font-size:clamp(30px,5vw,44px);font-weight:900;letter-spacing:.01em}
+h1 em{font-style:normal;color:var(--indigo)}
+.tagline{display:block;margin:0 0 18px;color:var(--cyan);font-size:14px;font-weight:800;letter-spacing:.12em}
+.lead{max-width:640px;margin:0 auto 28px;color:var(--muted);font-size:15px}
+.cta{display:inline-block;padding:15px 36px;border-radius:999px;color:#fff;text-decoration:none;font-weight:900;font-size:16px;
+  background:linear-gradient(90deg,#0b91a7,#2f6bd8);box-shadow:0 10px 26px rgba(11,145,167,.30);transition:transform .15s}
+.cta:hover{transform:translateY(-2px)}
+.cta-note{display:block;margin-top:12px;color:var(--muted);font-size:12px}
+h2.sec{margin:56px 0 8px;font-size:14px;color:var(--cyan);text-transform:uppercase;letter-spacing:.1em;font-weight:800}
+h3.sec-title{margin:0 0 18px;font-size:24px;font-weight:900}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+@media(max-width:760px){.grid3{grid-template-columns:1fr}}
+.card{padding:20px;border:1px solid var(--border);border-radius:16px;background:#fff;box-shadow:0 10px 26px rgba(25,72,78,.06)}
+.card .ic{font-size:24px}
+.card b{display:block;margin:8px 0 4px;font-size:15px}
+.card p{margin:0;color:var(--muted);font-size:12.5px}
+.steps{counter-reset:st;display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+@media(max-width:760px){.steps{grid-template-columns:1fr}}
+.step{position:relative;padding:20px 20px 20px 58px;border:1px solid var(--border);border-radius:16px;background:#fff}
+.step::before{counter-increment:st;content:counter(st);position:absolute;left:16px;top:18px;width:30px;height:30px;
+  display:grid;place-items:center;border-radius:50%;color:#fff;font-weight:900;
+  background:linear-gradient(135deg,#0b91a7,#2f6bd8);font-family:"Zen Maru Gothic",sans-serif}
+.step b{display:block;font-size:14px}
+.step p{margin:4px 0 0;color:var(--muted);font-size:12px}
+.report-demo{border:1px solid var(--border);border-radius:18px;background:#fbfdfe;padding:26px 28px;
+  box-shadow:0 10px 26px rgba(25,72,78,.06);max-width:760px;margin:0 auto;text-align:left}
+.report-demo .rd-head{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.report-demo .rd-badge{font-size:11px;font-weight:800;letter-spacing:.08em;color:#fff;padding:4px 12px;border-radius:999px;
+  background:linear-gradient(90deg,#0b91a7,#2f6bd8)}
+.report-demo h4{margin:0;font-size:16px}
+.report-demo h5{margin:14px 0 4px;font-size:13px;color:var(--indigo)}
+.report-demo p{margin:0;color:var(--muted);font-size:12.5px}
+.report-demo .rd-foot{margin-top:14px;padding-top:10px;border-top:1px dashed var(--border);color:var(--muted);font-size:11px}
+.pricing{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:stretch}
+@media(max-width:760px){.pricing{grid-template-columns:1fr}}
+.price-card{padding:26px;border:1px solid var(--border);border-radius:18px;background:#fff;text-align:center;box-shadow:0 10px 26px rgba(25,72,78,.06)}
+.price-card.free{border-color:#bfe0d5;background:#f6fcf9}
+.price-card.paid{border-color:#c8d9f4;background:#f8fafd}
+.price-card .plan{font-size:12px;font-weight:800;letter-spacing:.1em;color:var(--muted)}
+.price-card .price{margin:8px 0 2px;font-size:34px;font-weight:900}
+.price-card.free .price{color:#16805f}
+.price-card.paid .price{color:var(--indigo)}
+.price-card .per{color:var(--muted);font-size:12px}
+.price-card ul{margin:14px 0 0;padding:0;list-style:none;color:var(--muted);font-size:12.5px;text-align:left}
+.price-card li{padding:5px 0;border-top:1px dashed var(--border)}
+.price-card li:first-child{border-top:0}
+.note-card{margin-top:14px;padding:16px 18px;border:1px solid var(--border);border-radius:14px;background:#fbfdfe;color:var(--muted);font-size:12.5px}
+.note-card a{color:var(--indigo)}
+footer{padding:28px 20px 40px;border-top:1px solid var(--border);color:var(--muted);text-align:center;font-size:12px}
+footer a{color:var(--indigo)}
+</style>
 <script async src="https://www.googletagmanager.com/gtag/js?id=G-BP0650KDFR"></script>
 <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag('js',new Date());gtag('config','G-BP0650KDFR');</script>
 <script>(function(){var s=document.createElement('script');s.src='https://aiknowledgecms.exbridge.jp/simpletrack.php?url='+encodeURIComponent(location.href)+'&ref='+encodeURIComponent(document.referrer);document.head.appendChild(s)})();</script>
-</head>
-<body>
-<header><div class="brand">Kurage Finanalyst<small>kfinanalyst — 日本語AIアナリストレポート</small></div><nav class="nav"><a class="btn ghost" href="/">English</a><a class="btn primary" href="https://kurage.exbridge.jp/kfinanalyst.php">アプリを開く</a></nav></header>
+</head><body>
 <main>
-<div class="hero"><div><span class="eyebrow"><span class="dot"></span>マルチテナント · ローカルLLM対応 · 日本語ファースト</span><h1>あなたのウォッチリストを、<em>AIアナリスト</em>が分析する。</h1><p class="lead">気になる銘柄——日本株(7203.T)、米国株(AAPL)、暗号資産(BTC-USD)、FX(USDJPY=X)——を登録するだけ。Kurage Finanalystが値動き・テクニカル所見・リスク要因・まとめを、自然な日本語のレポートに仕上げます。</p><div class="actions"><a class="btn primary" href="https://kurage.exbridge.jp/kfinanalyst.php">無料で始める</a><a class="btn ghost" href="https://github.com/katsushi2441/kfinanalyst">GitHubで見る</a></div></div><div class="product-card"><img src="/assets/kfinanalyst-ogp.png" alt="Kurage Finanalyst バナー" style="border-radius:12px;max-width:100%"><h2>Kurage Finanalyst</h2><p>built on FinRobot (Apache 2.0)</p></div></div>
-<div class="notice"><div>本サービスは情報提供のみを目的とし、投資助言ではありません。証券口座への接続・資産の預かり・発注は一切行いません。"FinRobot"はAI4Finance Foundationの商標であり、本サービスは独立した派生物で公式製品ではありません。</div></div>
-<section><h2>使い方</h2><p class="sub">登録から1〜2分でレポートが届きます。</p><div class="flow"><div><b>01</b><strong>登録</strong><p>メールアドレスで会員登録し、最大10銘柄をウォッチリストへ。</p></div><div><b>02</b><strong>取得</strong><p>リクエストの都度、市場データを取得。データが無い項目は「データなし」と明示し、事実を作りません。</p></div><div><b>03</b><strong>執筆</strong><p>AIアナリストが自然な日本語で執筆。ティッカーや指標名(RSI等)は原文のまま維持します。</p></div><div><b>04</b><strong>閲覧</strong><p>レポートはアカウントごとに保存され、いつでも読み返せます。</p></div></div></section>
-<section><h2>オープンな構成</h2><p class="sub">日本語アナリスト層はOSSとして公開しています。</p><div class="grid"><article class="card"><span class="tag">FORK</span><h3>FinRobot派生</h3><p>日本語層(<code>finrobot_jp</code>)はFinRobotの公開forkにあります。日本語ペルソナ、ローカルLLMバックエンド、Kurage判断API接続を追加。</p></article><article class="card"><span class="tag">LLM</span><h3>高価なモデル不要</h3><p>既定はローカルgemmaクラス、課金レールはDeepSeekクラス。フロンティアモデル無しで動く設計です。</p></article><article class="card"><span class="tag">BRAINS</span><h3>Kurage brainシリーズ連携</h3><p>kcbrain(暗号資産)・kfxbrain(FX)・ksbrain(日本株)の判断をレポートに添付できます。</p></article></div></section>
+  <div class="langsw"><a href="/">English</a></div>
+  <section class="hero">
+    <img class="mark" src="/assets/kurage_avatar_face.webp" alt="Kurage">
+    <h1 class="disp">Kurage <em>Finanalyst</em></h1>
+    <span class="tagline disp">あなたのウォッチリストに、専属AIアナリストを。</span>
+    <p class="lead">気になる銘柄を登録するだけで、Kurageさんが<b>日本語のマーケットレポート</b>を執筆します。値動きの整理、テクニカル所見、リスク要因、まとめまで——日本株・米国株・暗号資産・FXの4市場に対応。オープンソース（built on FinRobot, Apache 2.0）です。</p>
+    <a class="cta disp" href="https://kurage.exbridge.jp/kfinanalyst.php?login=1">🪼 Xでログインして無料で始める</a>
+    <span class="cta-note">全機能無料。登録はXログインだけ、クレジットカード不要です。</span>
+  </section>
+
+  <h2 class="sec disp">FEATURES</h2>
+  <h3 class="sec-title disp">できること</h3>
+  <div class="grid3">
+    <div class="card"><span class="ic">📈</span><b>日本語のアナリストレポート</b><p>サマリー・価格動向・テクニカル所見・リスク要因・まとめの構成で、自然な日本語のレポートを生成します。</p></div>
+    <div class="card"><span class="ic">🗾</span><b>4市場に対応</b><p>日本株(7203.T)・米国株(AAPL)・暗号資産(BTC-USD)・FX(USDJPY=X)。ウォッチリストは最大10銘柄。</p></div>
+    <div class="card"><span class="ic">🧠</span><b>Kurage brainシリーズ連携</b><p>kcbrain(暗号資産)・kfxbrain(FX)・ksbrain(日本株)の判断APIの所見をレポートに添付できます。</p></div>
+    <div class="card"><span class="ic">🧷</span><b>事実を作らない設計</b><p>取得できたデータだけで書き、無い項目は「データなし」と明示。ハルシネーションを構造で抑えます。</p></div>
+    <div class="card"><span class="ic">🪶</span><b>高価なAI不要</b><p>ローカルgemmaクラス〜DeepSeekクラスで動く設計。フロンティアモデル無しで毎日回せます。</p></div>
+    <div class="card"><span class="ic">🔓</span><b>オープンソース</b><p>日本語アナリスト層はFinRobotの公開forkとして公開。構成もコードも全部見られます。</p></div>
+  </div>
+
+  <h2 class="sec disp">HOW IT WORKS</h2>
+  <h3 class="sec-title disp">使い方は3ステップ</h3>
+  <div class="steps">
+    <div class="step"><b>Xでログイン</b><p>登録不要。ウォッチリストとレポートはXアカウントごとに分離されます。</p></div>
+    <div class="step"><b>銘柄を登録</b><p>7203.T や BTC-USD のようにシンボルを入れるだけ。市場を選んで最大10件。</p></div>
+    <div class="step"><b>レポートを受け取る</b><p>「レポート生成」を押して1〜2分。気に入ったらそのままXでシェアできます。</p></div>
+  </div>
+
+  <h2 class="sec disp">SAMPLE</h2>
+  <h3 class="sec-title disp">実際の生成例（抜粋）</h3>
+  <div class="report-demo">
+    <div class="rd-head"><span class="rd-badge">AI REPORT</span><h4 class="disp">銘柄レポート：トヨタ自動車 (7203.T)</h4></div>
+    <h5>1. サマリー</h5>
+    <p>トヨタ自動車は、直近で堅調な上昇トレンドを形成しており、5日間の騰落率でもプラス圏を維持しています。PERは約10.6倍と割安感があり、3%を超える配当利回りも魅力的な水準です。</p>
+    <h5>2. 価格動向</h5>
+    <p>直近5日間で+5.97%と、短期的には強い買い意欲が見て取れます。期間内の高値（3,224.0円）に近い水準まで推移しており、上値を追う展開となっています。</p>
+    <h5>4. リスク要因</h5>
+    <p>輸出入の影響を受ける自動車メーカーとして、円高・円安の動向が利益に与える影響は無視できません。……</p>
+    <div class="rd-foot">※本サービスが実際に生成したレポートの抜粋です。レポートはAIによる自動生成で、投資助言ではありません。</div>
+  </div>
+
+  <h2 class="sec disp">PRICING</h2>
+  <h3 class="sec-title disp">料金 — いまは全部無料</h3>
+  <div class="pricing">
+    <div class="price-card free">
+      <div class="plan disp">いま使える</div>
+      <div class="price disp">無料</div>
+      <div class="per">全機能・回数制限なし（公開ベータ）</div>
+      <ul>
+        <li>✅ ウォッチリスト最大10銘柄・レポート生成し放題</li>
+        <li>✅ 4市場対応（日本株・米国株・暗号資産・FX）</li>
+        <li>✅ クレジットカード登録不要</li>
+        <li>✅ Xログインだけで今すぐ開始</li>
+      </ul>
+    </div>
+    <div class="price-card paid">
+      <div class="plan disp">これから（準備中）</div>
+      <div class="price disp">x402<span style="font-size:15px;color:var(--muted)"> / URLAI</span></div>
+      <div class="per">ウォレット連携で広がる予定の機能</div>
+      <ul>
+        <li>🪙 <b style="color:var(--coin)">URLAI</b>保有者特典（<a href="https://kurl2earn.exbridge.jp/" target="_blank" rel="noopener" style="color:var(--indigo)">kurl2earn</a>で無料配布中）</li>
+        <li>🤖 AIエージェント向けx402課金API（kcbrain/kfxbrainと同レール）</li>
+        <li>📊 高精度モデル(DeepSeek)での生成オプション</li>
+        <li>♻️ ダッシュボードのウォレット連携は今日から登録できます</li>
+      </ul>
+    </div>
+  </div>
+  <div class="note-card">
+    Kurage Finanalystは<a href="https://github.com/katsushi2441/FinRobot" target="_blank" rel="noopener">FinRobotの日本語ファースト派生fork</a>の上に構築されたオープンソース構成です（<a href="https://github.com/katsushi2441/kfinanalyst" target="_blank" rel="noopener">本体もGitHubで公開中</a>）。"FinRobot"はAI4Finance Foundationの商標であり、本サービスは公式製品ではありません。本サービスは情報提供のみを目的とし、投資助言ではありません。投資は自己責任で行ってください。
+  </div>
+
+  <section class="hero" style="padding:48px 0 8px">
+    <a class="cta disp" href="https://kurage.exbridge.jp/kfinanalyst.php?login=1">🪼 Xでログインして無料で始める</a>
+    <span class="cta-note">誰でも利用できます。気に入ったらXでのシェアもお願いします🪼</span>
+  </section>
 </main>
-<footer><strong>Kurage Finanalyst · Produced by Kurage</strong><nav><a href="https://github.com/katsushi2441/kfinanalyst">GitHub</a><a href="https://github.com/katsushi2441/FinRobot">FinRobot fork</a><a href="/">English</a></nav></footer>
+<footer>Kurage Finanalyst — <a href="https://kurage.exbridge.jp/">Kurageプロジェクト</a> ・ <a href="https://github.com/katsushi2441/kfinanalyst" target="_blank" rel="noopener">オープンソース(GitHub)</a> ・ built on <a href="https://github.com/katsushi2441/FinRobot" target="_blank" rel="noopener">FinRobot</a> (Apache 2.0)<br>本サービスは情報提供のみを目的とし、投資助言ではありません。</footer>
 </body></html>

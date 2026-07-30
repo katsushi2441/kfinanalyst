@@ -11,6 +11,7 @@ files=(
   "landing/kfinanalyst.html:kfinanalyst.html"
   "landing/assets/style.css:assets/style.css"
   "landing/assets/kfinanalyst-ogp.png:assets/kfinanalyst-ogp.png"
+  "landing/assets/kurage_avatar_face.webp:assets/kurage_avatar_face.webp"
   "landing/robots.txt:robots.txt"
   "landing/sitemap.xml:sitemap.xml"
 )
