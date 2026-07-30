@@ -1,0 +1,13 @@
+[Unit]
+Description=Kurage Fin Analyst (kfinanalyst, built on FinRobot) on 0.0.0.0:18351
+After=network.target
+
+[Service]
+WorkingDirectory=/home/kojima/work/kfinanalyst
+Environment=OLLAMA_URL=http://192.168.0.14:11434
+ExecStart=/home/kojima/work/kfinanalyst/.venv/bin/python /home/kojima/work/kfinanalyst/server.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target
