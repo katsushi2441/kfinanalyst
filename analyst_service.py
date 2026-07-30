@@ -1,8 +1,10 @@
 # coding: utf-8
 """vendor/FinRobot(固定コミット)の日本語層を使ったレポート生成サービス.
 
-LLMの既定はローカルgemma4(無料)。KFINANALYST_LLM=deepseek で有料レールに切替
-(kcbrain/kfxbrainと同じ二層方針: 無料/内部=gemma、課金=DeepSeek)。
+LLMプロバイダはkfreqaihlと同じユーザー別振り分け:
+  admin(KFINANALYST_ADMIN, 既定xb_bittensor) -> ローカルOllama(運営内部)
+  一般ユーザー -> DeepSeek(x402課金レールと同じ系列)
+KFINANALYST_LLM を設定すると全ユーザーで強制上書き(検証用)。
 """
 from __future__ import annotations
 
@@ -17,11 +19,20 @@ from finrobot_jp import JapaneseLLM, JapaneseMarketAnalyst  # noqa: E402
 
 import store  # noqa: E402
 
+ADMIN_USERNAME = os.environ.get("KFINANALYST_ADMIN", "xb_bittensor")
 
-def generate_report(report_id: int, symbol: str, market: str) -> None:
+
+def provider_for(username: str) -> str:
+    forced = os.environ.get("KFINANALYST_LLM", "").strip()
+    if forced:
+        return forced
+    return "ollama" if username == ADMIN_USERNAME else "deepseek"
+
+
+def generate_report(report_id: int, symbol: str, market: str, username: str) -> None:
     """バックグラウンドスレッドから呼ばれる。結果はreportsテーブルへ."""
     try:
-        provider = os.environ.get("KFINANALYST_LLM", "ollama")
+        provider = provider_for(username)
         analyst = JapaneseMarketAnalyst(llm=JapaneseLLM(provider=provider))
         content = analyst.report(symbol, market=market)
         if not content or len(content) < 100:

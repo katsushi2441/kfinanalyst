@@ -195,7 +195,8 @@ def request_report(symbol: str = Form(...), market: str = Form("stock"),
     report_id = store.create_report(user["id"], symbol.strip(), market)
     # LLM生成は数十秒〜数分かかるのでスレッドで実行(1GPUなのでanalyst側で直列)
     thread = threading.Thread(
-        target=analyst_service.generate_report, args=(report_id, symbol.strip(), market),
+        target=analyst_service.generate_report,
+        args=(report_id, symbol.strip(), market, user["x_username"]),
         daemon=True)
     thread.start()
     return RedirectResponse(f"{BASE}/report/{report_id}", status_code=302)

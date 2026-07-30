@@ -31,10 +31,11 @@ kfreqaihlと同じ方式B（1プロセス・1sqlite台帳）。
 - `store.py` — sqlite台帳（users/sessions/watchlist/reports）
 - `analyst_service.py` — vendorの `finrobot_jp.JapaneseMarketAnalyst` を呼ぶ
 
-## LLM二層方針（kcbrain/kfxbrainと同じ）
+## LLMプロバイダ（kfreqaihl/kcbrain/kfxbrainと同じ振り分け）
 
-- 既定: ローカルgemma4（無料）。`OLLAMA_URL` で指定
-- `KFINANALYST_LLM=deepseek` + `DEEPSEEK_API_KEY` で課金レール（DeepSeek）へ切替
+- 一般ユーザー: **DeepSeek**（x402課金レールと同じ系列。`DEEPSEEK_API_KEY` は `.env`）
+- admin（`KFINANALYST_ADMIN`、既定 xb_bittensor）のみ: 運営内部のローカルLLM
+- `KFINANALYST_LLM` で全ユーザー強制上書き（検証用）
 
 ## セットアップ
 
