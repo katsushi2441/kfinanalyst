@@ -2,31 +2,35 @@
 # coding: utf-8
 """Kurage Finanalyst (kfinanalyst) — built on FinRobot (Apache 2.0).
 
-マルチテナントのAIアナリストSaaS。会員ごとにウォッチリストを持ち、
-日本語のマーケットレポートをオンデマンド生成する。
-kfreqaihlと同じ方式B(1プロセス・1sqlite台帳)。ポートは18351(実測空き)。
+マルチテナントのAIアナリストSaaS。認証はkurage.exbridge.jpの共通Xログイン
+(AIxSNS OAuth2)で行い、PHPプロキシ(public/kfinanalyst.php)が検証済みの
+Xユーザー名を X-Kfinanalyst-User ヘッダ+共有トークンで渡してくる。
+kfreqaihlと同じ「1テナント=1 Xアカウント」。ポートは18351(実測空き)。
 """
 from __future__ import annotations
 
 import html
 import os
 import threading
+import urllib.parse
 
 import markdown as md
 import uvicorn
-from fastapi import BackgroundTasks, Cookie, FastAPI, Form, HTTPException
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi import FastAPI, Form, Header, HTTPException
+from fastapi.responses import HTMLResponse, RedirectResponse
 
 import analyst_service
 import store
 
 PORT = int(os.environ.get("KFINANALYST_PORT", "18351"))
 MAX_WATCH = int(os.environ.get("KFINANALYST_MAX_WATCH", "10"))
-
-app = FastAPI(title="Kurage Finanalyst")
-
 # リバースプロキシ(kurage.exbridge.jp/kfinanalyst.php)配下で動かすときの前置パス
 BASE = os.environ.get("KFINANALYST_BASE_PATH", "")
+# PHPプロキシとの共有トークン。これが無いヘッダは信用しない(直叩き対策)
+PROXY_TOKEN = os.environ.get("KFINANALYST_PROXY_TOKEN", "")
+LP_URL = "https://kfina.exbridge.jp/"
+
+app = FastAPI(title="Kurage Finanalyst")
 
 _STYLE = """
 :root{--paper:#f7fcfc;--ink:#173b4a;--muted:#587782;--aqua:#23bdb7;--line:#b9dedf}
@@ -41,6 +45,8 @@ h1{font-size:26px;margin:0 0 12px}h2{font-size:19px;border-bottom:2px solid var(
 input,select{padding:9px 12px;border:1px solid var(--line);border-radius:8px;font-size:14px}
 button{padding:9px 18px;border:0;border-radius:8px;background:var(--aqua);color:#fff;font-weight:700;cursor:pointer}
 button.ghost{background:#fff;color:var(--ink);border:1px solid var(--line)}
+a.xshare{display:inline-block;padding:9px 18px;border-radius:8px;background:#111;color:#fff;
+font-weight:700;text-decoration:none;font-size:14px}
 table{width:100%;border-collapse:collapse}td,th{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;font-size:14px}
 .muted{color:var(--muted);font-size:12px}.status-done{color:#0b8a4b}.status-pending{color:#b8860b}.status-failed{color:#c0392b}
 .report-body{background:#fff}a{color:#0089a1}
@@ -48,21 +54,35 @@ table{width:100%;border-collapse:collapse}td,th{padding:8px 10px;border-bottom:1
 
 
 def _page(title: str, body: str) -> HTMLResponse:
-    base = BASE
     return HTMLResponse(f"""<!doctype html><html lang="ja"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{html.escape(title)} | Kurage Finanalyst</title><style>{_STYLE}</style></head>
 <body><header><div class="bar"><div class="brand">Kurage Finanalyst
 <small>built on FinRobot (Apache 2.0)</small></div>
-<nav><a href="{base}/dashboard">ダッシュボード</a></nav></div></header>
+<nav><a href="{BASE}/dashboard">ダッシュボード</a></nav></div></header>
 <main>{body}</main></body></html>""")
 
 
-def _user(session: str | None) -> dict:
-    user = store.user_by_token(session or "")
-    if not user:
-        raise HTTPException(status_code=401, detail="ログインが必要です")
-    return user
+def _login_page() -> HTMLResponse:
+    return _page("Xでログイン", f"""
+<div class="card"><h1>AIがあなたのウォッチリストを分析する</h1>
+<p>気になる銘柄を登録すると、AIアナリストが日本語のマーケットレポートを生成します。
+日本株(7203.T)・米国株(AAPL)・暗号資産(BTC-USD)・FX(USDJPY=X)に対応。</p>
+<p><a class="xshare" href="{BASE}?login=1">Xでログインして始める</a></p>
+<p class="muted">ログインにはX(旧Twitter)アカウントを使用します(kurageシリーズ共通ログイン)。
+Kurage Finanalyst is built on FinRobot (Apache 2.0) — FinRobot is a trademark of
+AI4Finance Foundation. 本サービスは情報提供のみを目的とし、投資助言ではありません。</p></div>""")
+
+
+def _user(x_user: str | None, token: str | None) -> dict:
+    if not PROXY_TOKEN or token != PROXY_TOKEN or not x_user:
+        raise HTTPException(status_code=401, detail="login required")
+    return store.get_or_create_user(x_user)
+
+
+def _share_url(text: str) -> str:
+    return ("https://x.com/intent/post?" +
+            urllib.parse.urlencode({"text": text, "url": LP_URL}))
 
 
 @app.get("/health")
@@ -71,64 +91,22 @@ def health():
 
 
 @app.get("/", response_class=HTMLResponse)
-def index(session: str | None = Cookie(default=None, alias="kfinanalyst_session")):
-    if store.user_by_token(session or ""):
-        return RedirectResponse(f"{BASE}/dashboard", status_code=302)
-    return _page("AIアナリストにレポートを書かせる", f"""
-<div class="card"><h1>AIがあなたのウォッチリストを分析する</h1>
-<p>気になる銘柄を登録すると、AIアナリストが日本語のマーケットレポートを生成します。
-日本株(7203.T)・米国株(AAPL)・暗号資産(BTC-USD)・FX(USDJPY=X)に対応。</p>
-<p class="muted">Kurage Finanalyst is built on FinRobot (Apache 2.0) — FinRobot is a
-trademark of AI4Finance Foundation. 本サービスは情報提供のみを目的とし、投資助言ではありません。</p></div>
-<div class="card"><h2>新規登録</h2>
-<form method="post" action="{BASE}/api/register">
-<input name="email" type="email" placeholder="メールアドレス" required>
-<input name="password" type="password" placeholder="パスワード(8文字以上)" required>
-<input name="display_name" placeholder="表示名(任意)">
-<button>登録</button></form></div>
-<div class="card"><h2>ログイン</h2>
-<form method="post" action="{BASE}/api/login">
-<input name="email" type="email" placeholder="メールアドレス" required>
-<input name="password" type="password" placeholder="パスワード" required>
-<button>ログイン</button></form></div>""")
-
-
-@app.post("/api/register")
-def register(email: str = Form(...), password: str = Form(...), display_name: str = Form("")):
+def index(x_kfinanalyst_user: str | None = Header(default=None),
+          x_kfinanalyst_token: str | None = Header(default=None)):
     try:
-        session = store.create_user(email, password, display_name)
-    except ValueError as exc:
-        return _page("登録エラー", f'<div class="card"><h1>登録できません</h1>'
-                                 f"<p>{html.escape(str(exc))}</p><a href='{BASE}/'>戻る</a></div>")
-    resp = RedirectResponse(f"{BASE}/dashboard", status_code=302)
-    resp.set_cookie("kfinanalyst_session", session["token"], httponly=True, max_age=30 * 86400)
-    return resp
-
-
-@app.post("/api/login")
-def do_login(email: str = Form(...), password: str = Form(...)):
-    try:
-        session = store.login(email, password)
-    except ValueError as exc:
-        return _page("ログインエラー", f'<div class="card"><h1>ログインできません</h1>'
-                                     f"<p>{html.escape(str(exc))}</p><a href='{BASE}/'>戻る</a></div>")
-    resp = RedirectResponse(f"{BASE}/dashboard", status_code=302)
-    resp.set_cookie("kfinanalyst_session", session["token"], httponly=True, max_age=30 * 86400)
-    return resp
-
-
-@app.post("/api/logout")
-def do_logout(session: str | None = Cookie(default=None, alias="kfinanalyst_session")):
-    if session:
-        store.logout(session)
-    resp = RedirectResponse(BASE or "/", status_code=302)
-    resp.delete_cookie("kfinanalyst_session")
-    return resp
+        _user(x_kfinanalyst_user, x_kfinanalyst_token)
+    except HTTPException:
+        return _login_page()
+    return RedirectResponse(f"{BASE}/dashboard", status_code=302)
 
 
 @app.get("/dashboard", response_class=HTMLResponse)
-def dashboard(session: str | None = Cookie(default=None, alias="kfinanalyst_session")):
-    user = _user(session)
+def dashboard(x_kfinanalyst_user: str | None = Header(default=None),
+              x_kfinanalyst_token: str | None = Header(default=None)):
+    try:
+        user = _user(x_kfinanalyst_user, x_kfinanalyst_token)
+    except HTTPException:
+        return _login_page()
     watches = store.list_watch(user["id"])
     reports = store.list_reports(user["id"])
     watch_rows = "".join(
@@ -147,9 +125,12 @@ def dashboard(session: str | None = Cookie(default=None, alias="kfinanalyst_sess
         f"<td class='status-{r['status']}'>{r['status']}</td>"
         f"<td class='muted'>{r['created_at'][:16]}</td></tr>"
         for r in reports) or "<tr><td colspan=4 class='muted'>まだレポートがありません</td></tr>"
+    wallet = html.escape(user.get("wallet_address") or "")
+    share = _share_url("Kurage Finanalyst でAIアナリストに銘柄レポートを書かせています 🪼📈")
     return _page("ダッシュボード", f"""
-<div class="card"><h1>こんにちは、{html.escape(user['display_name'])} さん</h1>
-<form method="post" action="{BASE}/api/logout"><button class="ghost">ログアウト</button></form></div>
+<div class="card"><h1>@{html.escape(user['x_username'])} さんのダッシュボード</h1>
+<p><a class="xshare" href="{html.escape(share)}" target="_blank" rel="noopener">Xでこのサービスを紹介する</a>
+<a href="{BASE}?logout=1" class="muted" style="margin-left:14px">ログアウト</a></p></div>
 <div class="card"><h2>ウォッチリスト ({len(watches)}/{MAX_WATCH})</h2>
 <form method="post" action="{BASE}/api/watch">
 <input name="symbol" placeholder="例: 7203.T / AAPL / BTC-USD" required>
@@ -160,13 +141,19 @@ def dashboard(session: str | None = Cookie(default=None, alias="kfinanalyst_sess
 <div class="card"><h2>レポート履歴</h2>
 <table><tr><th>ID</th><th>シンボル</th><th>状態</th><th>作成</th></tr>{report_rows}</table>
 <p class="muted">生成には1〜2分かかります。pendingの場合はページを再読み込みしてください。</p></div>
+<div class="card"><h2>ウォレット連携(任意)</h2>
+<p class="muted">将来のx402課金・URLAI保有特典で使用します。今は未設定でも全機能を利用できます。</p>
+<form method="post" action="{BASE}/api/wallet">
+<input name="address" placeholder="0x…(空欄で解除)" value="{wallet}" style="width:420px;max-width:100%">
+<button>保存</button></form></div>
 <p class="muted">本サービスは情報提供のみを目的とし、投資助言ではありません。投資は自己責任で行ってください。</p>""")
 
 
 @app.post("/api/watch")
 def watch(symbol: str = Form(...), market: str = Form("stock"),
-          session: str | None = Cookie(default=None, alias="kfinanalyst_session")):
-    user = _user(session)
+          x_kfinanalyst_user: str | None = Header(default=None),
+          x_kfinanalyst_token: str | None = Header(default=None)):
+    user = _user(x_kfinanalyst_user, x_kfinanalyst_token)
     if len(store.list_watch(user["id"])) >= MAX_WATCH:
         return _page("上限", f'<div class="card"><p>ウォッチリストは{MAX_WATCH}件までです。</p>'
                              f"<a href='{BASE}/dashboard'>戻る</a></div>")
@@ -179,16 +166,32 @@ def watch(symbol: str = Form(...), market: str = Form("stock"),
 
 
 @app.post("/api/unwatch")
-def unwatch(symbol: str = Form(...), session: str | None = Cookie(default=None, alias="kfinanalyst_session")):
-    user = _user(session)
+def unwatch(symbol: str = Form(...),
+            x_kfinanalyst_user: str | None = Header(default=None),
+            x_kfinanalyst_token: str | None = Header(default=None)):
+    user = _user(x_kfinanalyst_user, x_kfinanalyst_token)
     store.remove_watch(user["id"], symbol)
     return RedirectResponse(f"{BASE}/dashboard", status_code=302)
 
 
+@app.post("/api/wallet")
+def set_wallet(address: str = Form(""),
+               x_kfinanalyst_user: str | None = Header(default=None),
+               x_kfinanalyst_token: str | None = Header(default=None)):
+    user = _user(x_kfinanalyst_user, x_kfinanalyst_token)
+    try:
+        store.set_wallet(user["id"], address)
+    except ValueError as exc:
+        return _page("エラー", f'<div class="card"><p>{html.escape(str(exc))}</p>'
+                              f"<a href='{BASE}/dashboard'>戻る</a></div>")
+    return RedirectResponse(f"{BASE}/dashboard", status_code=302)
+
+
 @app.post("/api/report")
-def request_report(background: BackgroundTasks, symbol: str = Form(...),
-                   market: str = Form("stock"), session: str | None = Cookie(default=None, alias="kfinanalyst_session")):
-    user = _user(session)
+def request_report(symbol: str = Form(...), market: str = Form("stock"),
+                   x_kfinanalyst_user: str | None = Header(default=None),
+                   x_kfinanalyst_token: str | None = Header(default=None)):
+    user = _user(x_kfinanalyst_user, x_kfinanalyst_token)
     report_id = store.create_report(user["id"], symbol.strip(), market)
     # LLM生成は数十秒〜数分かかるのでスレッドで実行(1GPUなのでanalyst側で直列)
     thread = threading.Thread(
@@ -199,8 +202,13 @@ def request_report(background: BackgroundTasks, symbol: str = Form(...),
 
 
 @app.get("/report/{report_id}", response_class=HTMLResponse)
-def view_report(report_id: int, session: str | None = Cookie(default=None, alias="kfinanalyst_session")):
-    user = _user(session)
+def view_report(report_id: int,
+                x_kfinanalyst_user: str | None = Header(default=None),
+                x_kfinanalyst_token: str | None = Header(default=None)):
+    try:
+        user = _user(x_kfinanalyst_user, x_kfinanalyst_token)
+    except HTTPException:
+        return _login_page()
     report = store.get_report(user["id"], report_id)
     if not report:
         raise HTTPException(status_code=404)
@@ -214,7 +222,11 @@ def view_report(report_id: int, session: str | None = Cookie(default=None, alias
                 f"<a href='{BASE}/dashboard'>ダッシュボードへ</a></div>")
     else:
         rendered = md.markdown(report["content_md"] or "", extensions=["tables"])
+        share = _share_url(
+            f"{report['symbol']} のAIアナリストレポートを Kurage Finanalyst で生成しました 🪼📈")
         body = (f'<div class="card report-body">{rendered}</div>'
+                f"<p><a class='xshare' href='{html.escape(share)}' target='_blank' rel='noopener'>"
+                "このレポートをXでシェア</a></p>"
                 "<p class='muted'>本レポートはAIによる自動生成です。情報提供のみを目的とし、"
                 f"投資助言ではありません。</p><a href='{BASE}/dashboard'>ダッシュボードへ</a>")
     return _page(f"レポート #{report_id}", body)

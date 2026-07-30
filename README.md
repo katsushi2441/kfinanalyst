@@ -19,8 +19,15 @@ kfreqaihlと同じ方式B（1プロセス・1sqlite台帳）。
 - `vendor/FinRobot/` — [katsushi2441/FinRobot](https://github.com/katsushi2441/FinRobot)
   （日本語ファースト派生fork）を固定コミットで配置。`VENDOR_COMMIT` 参照
 - `server.py` — FastAPI。**0.0.0.0:18351**（実測で確保した18300番台空きポート）
-  - 会員登録/ログイン（scrypt+HttpOnlyセッション）、ウォッチリスト（最大10件）、
-    レポート生成（バックグラウンドスレッド）、`GET /health`
+  - **認証はX(旧Twitter)必須**: kurage.exbridge.jp共通ログイン(AIxSNS OAuth2)を
+    public/kfinanalyst.php が確定し、検証済みXユーザー名を
+    `X-Kfinanalyst-User` + 共有トークン(`.env` の KFINANALYST_PROXY_TOKEN)で渡す。
+    kfreqaihlと同じ「1テナント=1 Xアカウント」
+  - ウォッチリスト（最大10件）、レポート生成（バックグラウンドスレッド）、`GET /health`
+  - **X投稿(シェア)**: ダッシュボードとレポート画面にWeb Intent
+    (x.com/intent/post)のシェアボタン。ユーザー自身のXアカウントから投稿される
+  - **ウォレット連携(任意)**: ダッシュボードで0xアドレスを登録。将来のx402課金・
+    URLAI特典用で、未設定でも全機能利用可
 - `store.py` — sqlite台帳（users/sessions/watchlist/reports）
 - `analyst_service.py` — vendorの `finrobot_jp.JapaneseMarketAnalyst` を呼ぶ
 
