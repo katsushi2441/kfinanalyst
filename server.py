@@ -18,10 +18,15 @@ import os
 import threading
 import urllib.parse
 
+import base64
+import json as jsonlib
+import secrets as pysecrets
+
 import markdown as md
+import requests
 import uvicorn
-from fastapi import Cookie, FastAPI, Form, Header, HTTPException
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi import Body, Cookie, FastAPI, Form, Header, HTTPException
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 import analyst_service
 import store
@@ -32,6 +37,13 @@ MAX_WATCH = int(os.environ.get("KFINANALYST_MAX_WATCH", "10"))
 BASE = os.environ.get("KFINANALYST_BASE_PATH", "")
 # PHPプロキシとの共有トークン。これが無いヘッダは信用しない(直叩き対策)
 PROXY_TOKEN = os.environ.get("KFINANALYST_PROXY_TOKEN", "")
+# 機械用エンドポイント(/v1/report)の内部トークン。Bankrハンドラだけが持つ
+API_TOKEN = os.environ.get("KFINANALYST_API_TOKEN", "")
+# Bankr x402サービスURL(課金レール)。レポート生成 $0.05/本
+BANKR_SERVICE_URL = os.environ.get(
+    "KFINANALYST_BANKR_URL",
+    "https://x402.bankr.bot/0x444fadbd6e1fed0cfbf7613b6c9f91b9021eecbd/kfinanalyst")
+REPORT_PRICE_LABEL = "$0.05 (USDC / x402)"
 LP_URL = "https://kfina.exbridge.jp/"
 AVATAR_URL = "https://kurage.exbridge.jp/images/kurage_avatar_face.webp"
 
@@ -152,7 +164,7 @@ _LP = {
                  "値動きの整理、テクニカル所見、リスク要因、まとめまで——"
                  "日本株・米国株・暗号資産・FXの4市場に対応。オープンソース（built on FinRobot, Apache 2.0）です。"),
         "cta": "🪼 Xでログインして無料で始める",
-        "cta_note": "全機能無料。登録はXログインだけ、クレジットカード不要です。",
+        "cta_note": "登録はXログインだけ。ウォッチリスト登録は無料、レポート生成は $0.05/本(x402・ウォレット払い)です。",
         "features_t": "できること",
         "features": [
             ("📈", "日本語のアナリストレポート", "サマリー・価格動向・テクニカル所見・リスク要因・まとめの構成で、自然な日本語のレポートを生成します。"),
@@ -182,7 +194,7 @@ _LP = {
                  "price action, technical notes, risk factors and a summary. Four markets — JP stocks (7203.T), "
                  "US stocks (AAPL), crypto (BTC-USD) and FX (USDJPY=X). Open architecture, built on FinRobot (Apache 2.0)."),
         "cta": "🪼 Sign in with X — free",
-        "cta_note": "All features free. X login only, no credit card.",
+        "cta_note": "X login only. Watchlists are free; report generation costs $0.05 each (x402, paid from your wallet).",
         "features_t": "What it does",
         "features": [
             ("📈", "Analyst reports in Japanese", "Structured as summary, price action, technical notes, risk factors and conclusion — written in natural Japanese."),
@@ -283,6 +295,48 @@ def health():
     return {"status": "ok", "service": "kfinanalyst"}
 
 
+
+
+@app.post("/v1/report")
+def machine_report(payload: dict = Body(...), x_api_key: str | None = Header(default=None)):
+    """Bankr x402課金レール専用($0.05/本)。Bankrハンドラだけが内部トークンを持つ。"""
+    if not API_TOKEN or x_api_key != API_TOKEN:
+        raise HTTPException(status_code=401, detail="invalid api key")
+    symbol = str(payload.get("symbol") or "").strip()
+    market = str(payload.get("market") or "stock").strip()
+    username = str(payload.get("username") or "").strip() or None
+    if not symbol or len(symbol) > 20:
+        raise HTTPException(status_code=400, detail="symbol is required (max 20 chars)")
+    if market not in ("stock", "crypto", "fx"):
+        raise HTTPException(status_code=400, detail="market must be stock|crypto|fx")
+    try:
+        result = analyst_service.generate_paid_report(symbol, market, username)
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"report generation failed: {str(exc)[:300]}")
+    return {
+        "ok": True, "symbol": symbol, "market": market,
+        "report_id": result["report_id"], "report_markdown": result["content"],
+        "language": "ja",
+        "disclaimer": "AI-generated, informational only, not investment advice.",
+    }
+
+
+def _fetch_x402_challenge(symbol: str, market: str, username: str):
+    """Bankrエンドポイントを無支払いで叩き、402チャレンジ(accepts[])を取得する。"""
+    try:
+        resp = requests.post(f"{BANKR_SERVICE_URL}/report",
+                             json={"symbol": symbol, "market": market, "username": username},
+                             timeout=30)
+    except Exception as exc:
+        return None, f"Bankr endpoint unreachable: {exc}"
+    if resp.status_code != 402:
+        return None, f"unexpected status {resp.status_code} from Bankr: {resp.text[:200]}"
+    try:
+        return resp.json(), None
+    except Exception:
+        return None, "invalid 402 challenge from Bankr"
+
+
 @app.get("/", response_class=HTMLResponse)
 def index(lang: str = "",
           x_kfinanalyst_user: str | None = Header(default=None),
@@ -299,7 +353,8 @@ def index(lang: str = "",
 
 
 @app.get("/dashboard", response_class=HTMLResponse)
-def dashboard(x_kfinanalyst_user: str | None = Header(default=None),
+def dashboard(need_wallet: str = "",
+              x_kfinanalyst_user: str | None = Header(default=None),
               x_kfinanalyst_token: str | None = Header(default=None),
               kfina_lang: str | None = Cookie(default=None)):
     try:
@@ -326,10 +381,20 @@ def dashboard(x_kfinanalyst_user: str | None = Header(default=None),
         for r in reports) or "<tr><td colspan=4 class='muted'>まだレポートがありません</td></tr>"
     wallet = html.escape(user.get("wallet_address") or "")
     share = _share_url("Kurage Finanalyst でAIアナリストに銘柄レポートを書かせています 🪼📈")
+    is_admin = user["x_username"] == analyst_service.ADMIN_USERNAME
+    price_note = ("" if is_admin else
+                  f"レポート生成は <b>{REPORT_PRICE_LABEL}</b> / 本（Bankr x402・紐づけウォレットから支払い）。")
+    wallet_alert = ""
+    if need_wallet:
+        wallet_alert = ('<div class="card" style="border-color:#e7c07a;background:#fffaf0">'
+                        f'<h2 class="disp">ウォレット設定が必要です</h2>'
+                        f'<p>レポート生成は有料（{REPORT_PRICE_LABEL}/本）です。'
+                        "下の<b>ウォレット連携</b>で支払いに使う0xアドレスを保存してから、もう一度お試しください。</p></div>")
     body = f"""
 <div class="card"><h1 class="disp">@{html.escape(user['x_username'])} さんのダッシュボード</h1>
 <p><a class="xshare" href="{html.escape(share)}" target="_blank" rel="noopener">𝕏 このサービスを紹介する</a></p></div>
-<div class="card"><h2 class="disp">ウォッチリスト ({len(watches)}/{MAX_WATCH})</h2>
+{wallet_alert}<div class="card"><h2 class="disp">ウォッチリスト ({len(watches)}/{MAX_WATCH})</h2>
+<p class="muted">{price_note}</p>
 <form method="post" action="{BASE}/api/watch">
 <input name="symbol" placeholder="例: 7203.T / AAPL / BTC-USD" required>
 <select name="market"><option value="stock">株式</option>
@@ -340,7 +405,7 @@ def dashboard(x_kfinanalyst_user: str | None = Header(default=None),
 <table><tr><th>ID</th><th>シンボル</th><th>状態</th><th>作成</th></tr>{report_rows}</table>
 <p class="muted">生成には1〜2分かかります。pendingの場合はページを再読み込みしてください。</p></div>
 <div class="card"><h2 class="disp">ウォレット連携(任意)</h2>
-<p class="muted">将来のx402課金・URLAI保有特典で使用します。今は未設定でも全機能を利用できます。</p>
+<p class="muted">レポート生成のx402支払い(Bankr / Base USDC)に使用するウォレットです。ウォッチリスト登録・レポート閲覧は無料です。</p>
 <form method="post" action="{BASE}/api/wallet">
 <input name="address" placeholder="0x…(空欄で解除)" value="{wallet}" style="width:420px;max-width:100%">
 <button>保存</button></form></div>
@@ -391,14 +456,132 @@ def request_report(symbol: str = Form(...), market: str = Form("stock"),
                    x_kfinanalyst_user: str | None = Header(default=None),
                    x_kfinanalyst_token: str | None = Header(default=None)):
     user = _user(x_kfinanalyst_user, x_kfinanalyst_token)
-    report_id = store.create_report(user["id"], symbol.strip(), market)
-    # LLM生成は数十秒〜数分かかるのでスレッドで実行(1GPUなのでanalyst側で直列)
-    thread = threading.Thread(
-        target=analyst_service.generate_report,
-        args=(report_id, symbol.strip(), market, user["x_username"]),
-        daemon=True)
-    thread.start()
-    return RedirectResponse(f"{BASE}/report/{report_id}", status_code=302)
+    symbol = symbol.strip()
+
+    if user["x_username"] == analyst_service.ADMIN_USERNAME:
+        # 運営内部のみ無料(ローカルLLM)。一般ユーザーは必ずx402課金レール
+        report_id = store.create_report(user["id"], symbol, market)
+        thread = threading.Thread(
+            target=analyst_service.generate_report,
+            args=(report_id, symbol, market, user["x_username"]),
+            daemon=True)
+        thread.start()
+        return RedirectResponse(f"{BASE}/report/{report_id}", status_code=302)
+
+    if not user.get("wallet_address"):
+        return RedirectResponse(f"{BASE}/dashboard?need_wallet=1", status_code=302)
+
+    challenge, err = _fetch_x402_challenge(symbol, market, user["x_username"])
+    if challenge is None:
+        return _page("エラー", f'<div class="card"><h1 class="disp">課金レールに接続できません</h1>'
+                              f"<p class='muted'>{html.escape(err or '')}</p>"
+                              f"<a href='{BASE}/dashboard'>ダッシュボードへ</a></div>", nav=_APP_NAV)
+    return _payment_page(user, symbol, market, challenge)
+
+
+@app.post("/api/report/pay")
+def pay_report(payload: dict = Body(...),
+               x_kfinanalyst_user: str | None = Header(default=None),
+               x_kfinanalyst_token: str | None = Header(default=None)):
+    """ブラウザで署名したx402支払いをBankrへ中継し、生成結果のreport_idを返す。"""
+    user = _user(x_kfinanalyst_user, x_kfinanalyst_token)
+    payment = payload.get("payment")
+    symbol = str(payload.get("symbol") or "").strip()
+    market = str(payload.get("market") or "stock").strip()
+    if not payment or not symbol:
+        return JSONResponse({"ok": False, "error": "payment and symbol are required"}, status_code=400)
+    x_payment = base64.b64encode(
+        jsonlib.dumps(payment, separators=(",", ":")).encode("utf-8")).decode("ascii")
+    try:
+        resp = requests.post(
+            f"{BANKR_SERVICE_URL}/report",
+            json={"symbol": symbol, "market": market, "username": user["x_username"]},
+            headers={"X-PAYMENT": x_payment},
+            timeout=280)
+    except Exception as exc:
+        return JSONResponse({"ok": False, "error": f"課金レール接続エラー: {exc}"}, status_code=502)
+    if resp.status_code == 402:
+        return JSONResponse({"ok": False,
+                             "error": "支払いが受理されませんでした(残高・ネットワークをご確認ください)",
+                             "detail": resp.text[:300]}, status_code=402)
+    if resp.status_code != 200:
+        return JSONResponse({"ok": False, "error": f"生成に失敗しました (status {resp.status_code})",
+                             "detail": resp.text[:300]}, status_code=502)
+    try:
+        data = resp.json()
+        report_id = data.get("report_id")
+    except Exception:
+        report_id = None
+    if not report_id:
+        return JSONResponse({"ok": False, "error": "生成結果の保存を確認できませんでした"}, status_code=502)
+    return {"ok": True, "report_id": report_id, "redirect": f"{BASE}/report/{report_id}"}
+
+
+def _payment_page(user: dict, symbol: str, market: str, challenge: dict) -> HTMLResponse:
+    wallet = user.get("wallet_address") or ""
+    challenge_js = jsonlib.dumps(challenge, ensure_ascii=False)
+    body = f"""
+<div class="card"><h1 class="disp">レポート生成の支払い</h1>
+<table>
+<tr><th>シンボル</th><td><b>{html.escape(symbol)}</b> ({html.escape(market)})</td></tr>
+<tr><th>価格</th><td><b>{REPORT_PRICE_LABEL}</b> / 1レポート</td></tr>
+<tr><th>支払い</th><td>Bankr x402 (Base / USDC)</td></tr>
+<tr><th>紐づけウォレット</th><td><code>{html.escape(wallet)}</code></td></tr>
+</table>
+<p style="margin-top:16px"><button class="cta disp" id="payBtn">🪼 ウォレットで支払って生成する</button></p>
+<p class="muted" id="payStatus">MetaMask等のBase対応ウォレットで署名します。支払い後、生成に1〜2分かかります。</p>
+<a href="{BASE}/dashboard">キャンセルしてダッシュボードへ</a></div>
+<script>
+const CHALLENGE = {challenge_js};
+const LINKED = "{wallet}".toLowerCase();
+const PAY_URL = "{BASE}/api/report/pay";
+const SYMBOL = {jsonlib.dumps(symbol)};
+const MARKET = {jsonlib.dumps(market)};
+const st = (m) => document.getElementById("payStatus").textContent = m;
+document.getElementById("payBtn").addEventListener("click", async () => {{
+  try {{
+    if (!window.ethereum) {{ st("ウォレット拡張(MetaMask等)が見つかりません"); return; }}
+    const accs = await window.ethereum.request({{method: "eth_requestAccounts"}});
+    const acct = accs[0];
+    if (LINKED && acct.toLowerCase() !== LINKED)
+      st("注意: 接続中のウォレットが紐づけアドレスと異なります(このウォレットから支払います)");
+    try {{ await window.ethereum.request({{method: "wallet_switchEthereumChain",
+      params: [{{chainId: "0x2105"}}]}}); }} catch (e) {{}}
+    const acc = (CHALLENGE.accepts || []).find(a => a.scheme === "exact") || (CHALLENGE.accepts || [])[0];
+    if (!acc) {{ st("支払い条件を取得できませんでした"); return; }}
+    const rand = new Uint8Array(32); crypto.getRandomValues(rand);
+    const nonce = "0x" + Array.from(rand).map(b => b.toString(16).padStart(2, "0")).join("");
+    const auth = {{ from: acct, to: acc.payTo, value: String(acc.maxAmountRequired),
+      validAfter: "0", validBefore: String(Math.floor(Date.now()/1000) + (acc.maxTimeoutSeconds || 600)),
+      nonce: nonce }};
+    const typed = {{
+      types: {{
+        EIP712Domain: [{{name:"name",type:"string"}},{{name:"version",type:"string"}},
+          {{name:"chainId",type:"uint256"}},{{name:"verifyingContract",type:"address"}}],
+        TransferWithAuthorization: [{{name:"from",type:"address"}},{{name:"to",type:"address"}},
+          {{name:"value",type:"uint256"}},{{name:"validAfter",type:"uint256"}},
+          {{name:"validBefore",type:"uint256"}},{{name:"nonce",type:"bytes32"}}]
+      }},
+      domain: {{ name: (acc.extra && acc.extra.name) || "USD Coin",
+        version: (acc.extra && acc.extra.version) || "2",
+        chainId: 8453, verifyingContract: acc.asset }},
+      primaryType: "TransferWithAuthorization", message: auth }};
+    st("ウォレットで署名してください…");
+    const sig = await window.ethereum.request({{method: "eth_signTypedData_v4",
+      params: [acct, JSON.stringify(typed)]}});
+    const payment = {{ x402Version: CHALLENGE.x402Version || 1, scheme: acc.scheme,
+      network: acc.network, payload: {{ signature: sig, authorization: auth }} }};
+    st("支払いを送信し、レポートを生成しています(1〜2分)…");
+    const r = await fetch(PAY_URL, {{method: "POST",
+      headers: {{"Content-Type": "application/json"}},
+      body: JSON.stringify({{payment: payment, symbol: SYMBOL, market: MARKET}})}});
+    const d = await r.json();
+    if (d.ok) {{ location.href = d.redirect; }}
+    else {{ st("エラー: " + (d.error || "不明") + (d.detail ? " / " + d.detail : "")); }}
+  }} catch (e) {{ st("エラー: " + (e && e.message ? e.message : e)); }}
+}});
+</script>"""
+    return _page("支払い", body, nav=_APP_NAV)
 
 
 @app.get("/report/{report_id}", response_class=HTMLResponse)

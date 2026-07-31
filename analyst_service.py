@@ -40,3 +40,17 @@ def generate_report(report_id: int, symbol: str, market: str, username: str) -> 
         store.finish_report(report_id, content, None)
     except Exception as exc:
         store.finish_report(report_id, None, str(exc)[:500])
+
+
+def generate_paid_report(symbol: str, market: str, username: str | None) -> dict:
+    """Bankr課金レール(/v1/report)用: DeepSeekで同期生成し、usernameがあれば履歴に保存."""
+    analyst = JapaneseMarketAnalyst(llm=JapaneseLLM(provider="deepseek"))
+    content = analyst.report(symbol, market=market)
+    if not content or len(content) < 100:
+        raise RuntimeError(f"report too short ({len(content or '')} chars)")
+    report_id = None
+    if username:
+        user = store.get_or_create_user(username)
+        report_id = store.create_report(user["id"], symbol, market)
+        store.finish_report(report_id, content, None)
+    return {"report_id": report_id, "content": content}
