@@ -140,7 +140,9 @@ def _footer(lang: str) -> str:
     return (f'<footer>Kurage Finanalyst — <a href="https://kurage.exbridge.jp/">'
             f'{"Kurage Project" if lang == "en" else "Kurageプロジェクト"}</a> · '
             f'<a href="https://github.com/katsushi2441/kfinanalyst" target="_blank" rel="noopener">GitHub</a> · '
-            f'built on <a href="https://github.com/katsushi2441/FinRobot" target="_blank" rel="noopener">FinRobot</a> (Apache 2.0)'
+            f'built on <a href="https://github.com/katsushi2441/FinRobot" target="_blank" rel="noopener">FinRobot</a> (Apache 2.0) · '
+            f'<a href="https://kurage.exbridge.jp/tokusho.php">'
+            f'{"Legal notice (Japanese law)" if lang == "en" else "特定商取引法に基づく表記"}</a>'
             f"<br>{note}</footer>")
 
 
